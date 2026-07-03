@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小红书笔记流量动态推演沙盘</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+            color: #f1f5f9;
+            min-height: 100vh;
+        }
+        .glass-card {
+            background: rgba(30, 41, 59, 0.6);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+        }
+        .input-dark {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(71, 85, 105, 0.5);
+            color: #f8fafc;
+            transition: all 0.2s;
+        }
+        .input-dark:focus {
+            border-color: #6366f1;
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(30, 41, 59, 0.5); 
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.5); 
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: rgba(99, 102, 241, 0.8); 
+        }
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto space-y-6">
+        
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-cyan-400 mb-2">
+                小红书笔记流量动态推演沙盘
+            </h1>
+            <p class="text-slate-400 text-sm">30天生命周期模拟 · CES算法评估 · 长尾流量预测</p>
+        </header>
+
+        <div class="glass-card rounded-2xl p-5 border border-indigo-500/20">
+            <div class="mb-4">
+                <h3 class="text-sm font-semibold text-indigo-300 uppercase tracking-wider flex items-center gap-2">
+                    <span class="material-icons text-base">tune</span> 自定义 CES 互动项权重
+                </h3>
+                <p class="text-xs text-slate-400 mt-1">
+                    ℹ️ 提示：默认的 1:2:3:5（赞:评:藏:享）仅为经验基准值。系统算法会动态调整，请根据您的类目特性（如：干货类重收藏，猎奇类重评论）自行调整。
+                </p>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="flex items-center justify-between bg-slate-800/40 p-3 rounded-xl border border-slate-700/50">
+                    <span class="text-xs text-slate-400">点赞权重</span>
+                    <input type="number" id="w-like" value="1" min="0" step="0.5" class="input-dark w-16 text-center rounded py-1 text-sm font-bold text-slate-200">
+                </div>
+                <div class="flex items-center justify-between bg-slate-800/40 p-3 rounded-xl border border-slate-700/50">
+                    <span class="text-xs text-slate-400">评论权重</span>
+                    <input type="number" id="w-comment" value="2" min="0" step="0.5" class="input-dark w-16 text-center rounded py-1 text-sm font-bold text-slate-200">
+                </div>
+                <div class="flex items-center justify-between bg-slate-800/40 p-3 rounded-xl border border-slate-700/50">
+                    <span class="text-xs text-slate-400">收藏权重</span>
+                    <input type="number" id="w-save" value="3" min="0" step="0.5" class="input-dark w-16 text-center rounded py-1 text-sm font-bold text-slate-200">
+                </div>
+                <div class="flex items-center justify-between bg-slate-800/40 p-3 rounded-xl border border-slate-700/50">
+                    <span class="text-xs text-slate-400">分享权重</span>
+                    <input type="number" id="w-share" value="5" min="0" step="0.5" class="input-dark w-16 text-center rounded py-1 text-sm font-bold text-slate-200">
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="glass-card rounded-2xl p-5 md:col-span-2 space-y-4">
+                <h3 class="text-sm font-semibold text-slate-300 uppercase tracking-wider mb-2">当前笔记数据录入</h3>
+                
+                <div class="grid grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">当前曝光量</label>
+                        <input type="number" id="i-exp" value="1000" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">当前观看数 (点击)</label>
+                        <input type="number" id="i-view" value="120" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-cyan-400">
+                    </div>
+                    <!-- 新增：当前封面点击率输入框 -->
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-1 flex items-center justify-between">
+                            当前封面点击率 (%)
+                            <span class="cursor-help text-indigo-400" title="计算公式: (观看数 ÷ 曝光量) × 100%。也可直接在创作者中心后台查看。">ℹ️</span>
+                        </label>
+                        <input type="number" id="i-ctr" value="12.0" step="0.1" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-indigo-300">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">点赞数</label>
+                        <input type="number" id="i-like" value="5" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-rose-400">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">评论数</label>
+                        <input type="number" id="i-comment" value="2" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-blue-400">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">收藏数</label>
+                        <input type="number" id="i-save" value="3" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-amber-400">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">分享数</label>
+                        <input type="number" id="i-share" value="1" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-emerald-400">
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card rounded-2xl p-5 border border-amber-500/20 bg-amber-500/5 flex flex-col justify-center">
+                <h3 class="text-sm font-semibold text-amber-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                    <span class="material-icons text-base">schedule</span> 发布至今时长
+                </h3>
+                <div class="flex items-center gap-3">
+                    <div class="flex-1 relative">
+                        <input type="number" id="i-days" value="0" min="0" class="input-dark w-full rounded-lg px-3 py-2 text-2xl font-bold text-center text-white">
+                        <span class="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">d</span>
+                    </div>
+                    <span class="text-slate-500 font-bold">:</span>
+                    <div class="flex-1 relative">
+                        <input type="number" id="i-hours" value="1.0" min="0" step="0.5" class="input-dark w-full rounded-lg px-3 py-2 text-2xl font-bold text-center text-white">
+                        <span class="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">h</span>
+                    </div>
+                </div>
+                <div class="mt-4 text-center">
+                    <span id="time-status" class="inline-block px-3 py-1 rounded-full text-[10px] font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                        冷启动评估中...
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-6 bg-indigo-900/20 border-l-4 border-indigo-500">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-white flex items-baseline gap-2">
+                        综合 CES 互动分: <span id="diag-ces" class="text-4xl text-indigo-400">0</span>
+                    </h2>
+                    <p id="diag-desc" class="text-sm text-indigo-200 mt-2 font-medium">评估中...</p>
+                </div>
+                <!-- 移除自动计算的 CTR 显示，因为上面已经有输入框了 -->
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="glass-card rounded-2xl p-5 flex flex-col space-y-3 relative overflow-hidden group">
+                <div class="flex justify-between items-center z-10">
+                    <label class="text-sm font-semibold text-slate-300">周末/高峰爆发系数</label>
+                    <span class="text-xs text-indigo-400 font-bold" id="val-weekend">1.5 x</span>
+                </div>
+                <input type="range" id="p-weekend" min="0.5" max="3" step="0.1" value="1.5" class="w-full z-10 accent-indigo-500">
+                <div class="mt-2 text-[10px] text-slate-400 leading-relaxed z-10 bg-slate-800/60 p-2 rounded border border-slate-700">
+                    <strong class="text-slate-300">💡 调参建议：</strong> 
+                    如果笔记在周五晚/周末发布，且内容适合周末消费，可上调至 1.5 - 2.5。工作日泛内容建议保持 1.0。
+                </div>
+            </div>
+
+            <div class="glass-card rounded-2xl p-5 flex flex-col space-y-3 relative overflow-hidden group">
+                <div class="flex justify-between items-center z-10">
+                    <label class="text-sm font-semibold text-slate-300">长尾搜索接管权重</label>
+                    <span class="text-xs text-indigo-400 font-bold" id="val-search">25 %</span>
+                </div>
+                <input type="range" id="p-search" min="0" max="80" step="1" value="25" class="w-full z-10 accent-indigo-500">
+                <div class="mt-2 text-[10px] text-slate-400 leading-relaxed z-10 bg-slate-800/60 p-2 rounded border border-slate-700">
+                    <strong class="text-slate-300">💡 调参建议：</strong> 
+                    请参考创作者中心后台该篇笔记的 <strong>【观众来源 - 搜索】</strong> 占比。此项越高，后期衰减越慢。
+                </div>
+            </div>
+
+            <div class="glass-card rounded-2xl p-5 flex flex-col space-y-3 relative overflow-hidden group">
+                <div class="flex justify-between items-center z-10">
+                    <label class="text-sm font-semibold text-slate-300">后续推荐点击率预估</label>
+                    <span class="text-xs text-cyan-400 font-bold" id="val-ctr">10.0 %</span>
+                </div>
+                <input type="range" id="p-ctr" min="1" max="25" step="0.1" value="10.0" class="w-full z-10 accent-cyan-500">
+                <div class="mt-2 text-[10px] text-slate-400 leading-relaxed z-10 bg-slate-800/60 p-2 rounded border border-slate-700">
+                    <strong class="text-slate-300">💡 调参建议：</strong> 
+                    用于模拟笔记度过初期系统强推荐期后，一个较为稳定的长尾点击率。通常随着笔记破圈或热度下降，点击率会受稀释而逐步走低并趋于稳定。建议实时观察后台数据中的“封面点击率”趋势，并在此处适度调低以使长期预测更保守。
+                </div>
+            </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-6">
+            <h2 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                <span class="material-icons text-indigo-400">show_chart</span> 30天流量与互动趋势图
+            </h2>
+            <div class="w-full h-[400px]">
+                <canvas id="predictionChart"></canvas>
+            </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-6">
+            <h2 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                <span class="material-icons text-indigo-400">format_list_numbered</span> 30天核心指标推演明细 (累计值)
+            </h2>
+            <div class="overflow-x-auto max-h-[400px] overflow-y-auto custom-scrollbar rounded-xl border border-slate-700/50">
+                <table class="w-full text-left text-sm whitespace-nowrap">
+                    <thead class="sticky top-0 bg-slate-900 shadow-md z-10">
+                        <tr class="border-b border-slate-700 text-slate-400 text-xs">
+                            <th class="py-3 px-4 font-semibold">预测周期</th>
+                            <th class="py-3 px-4 font-semibold text-indigo-300">累积曝光</th>
+                            <th class="py-3 px-4 font-semibold text-cyan-300">累积观看</th>
+                            <th class="py-3 px-4 font-semibold text-rose-300">点赞</th>
+                            <th class="py-3 px-4 font-semibold text-blue-300">评论</th>
+                            <th class="py-3 px-4 font-semibold text-amber-300">收藏</th>
+                            <th class="py-3 px-4 font-semibold text-emerald-300">分享</th>
+                        </tr>
+                    </thead>
+                    <tbody id="prediction-body" class="divide-y divide-slate-800/50">
+                        <!-- Rows generated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        let predictionChart = null; // Global reference to the chart instance
+
+        // Setup Event Listeners
+        const inputs = document.querySelectorAll('input');
+        inputs.forEach(input => {
+            input.addEventListener('input', updateDashboard);
+        });
+
+        // Initialize display
+        updateDashboard();
+
+        function updateDashboard() {
+            // 1. Get Values
+            const wLike = parseFloat(document.getElementById('w-like').value) || 0;
+            const wComment = parseFloat(document.getElementById('w-comment').value) || 0;
+            const wSave = parseFloat(document.getElementById('w-save').value) || 0;
+            const wShare = parseFloat(document.getElementById('w-share').value) || 0;
+
+            const exp = parseInt(document.getElementById('i-exp').value) || 0;
+            const views = parseInt(document.getElementById('i-view').value) || 0;
+            // 获取用户输入的当前 CTR
+            const currentCtr = parseFloat(document.getElementById('i-ctr').value) || 0;
+            const likes = parseInt(document.getElementById('i-like').value) || 0;
+            const comments = parseInt(document.getElementById('i-comment').value) || 0;
+            const saves = parseInt(document.getElementById('i-save').value) || 0;
+            const shares = parseInt(document.getElementById('i-share').value) || 0;
+
+            const days = parseInt(document.getElementById('i-days').value) || 0;
+            const hours = parseFloat(document.getElementById('i-hours').value) || 0;
+            const totalHours = Math.max(0.1, (days * 24) + hours); 
+
+            const pWeekend = parseFloat(document.getElementById('p-weekend').value) || 1;
+            const pSearch = parseFloat(document.getElementById('p-search').value) || 0;
+            const pCtr = parseFloat(document.getElementById('p-ctr').value) || 1;
+
+            // Update UI Labels for Sliders
+            document.getElementById('val-weekend').innerText = pWeekend.toFixed(1) + ' x';
+            document.getElementById('val-search').innerText = pSearch.toFixed(0) + ' %';
+            document.getElementById('val-ctr').innerText = pCtr.toFixed(1) + ' %';
+
+            // 2. Calculate Diagnostics
+            // 移除这里的 CTR 自动计算，因为现在是用户输入的 currentCtr
+            const cesScore = (likes * wLike) + (comments * wComment) + (saves * wSave) + (shares * wShare);
+            
+            // Apply Time Damper (Minimum 4 hours) to prevent astronomical spikes early on
+            const dampedHours = Math.max(4, totalHours);
+            const cesPerHour = cesScore / dampedHours;
+
+            // Update Diagnostic UI
+            // 移除 diag-ctr 的更新，因为它已经被删掉了
+            document.getElementById('diag-ces').innerText = cesScore.toFixed(1);
+
+            const timeStatusEl = document.getElementById('time-status');
+            if (totalHours <= 2) {
+                timeStatusEl.innerText = "🔥 极速冷启动期 (权重最高)";
+                timeStatusEl.className = "inline-block px-3 py-1 rounded-full text-[10px] font-medium bg-rose-500/20 text-rose-300 border border-rose-500/30";
+            } else if (totalHours <= 24) {
+                timeStatusEl.innerText = "⚡ 黄金推荐期";
+                timeStatusEl.className = "inline-block px-3 py-1 rounded-full text-[10px] font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30";
+            } else {
+                timeStatusEl.innerText = "🌊 推荐衰减/长尾发酵期";
+                timeStatusEl.className = "inline-block px-3 py-1 rounded-full text-[10px] font-medium bg-indigo-500/20 text-indigo-300 border border-indigo-500/30";
+            }
+
+            let descText = "";
+            if (cesScore < 10) descText = "数据基数积累中，建议关注冷启动期的封面转化表现。";
+            else if (shares > 2) descText = "系统侦测到明确的裂变分享，强力拉动算法流速！";
+            else if (saves > likes) descText = "典型的干货长尾模型，高收藏率有助于建立搜索护城河。";
+            else descText = "常规互动模型，稳步积累推荐池权重。";
+            document.getElementById('diag-desc').innerText = descText;
+
+            // 3. Algorithm Core (Logarithmic Smoothing & Non-linear decay)
+            const tbody = document.getElementById('prediction-body');
+            tbody.innerHTML = '';
+
+            let accExp = exp;
+            let accViews = views;
+            let accLikes = likes;
+            let accComments = comments;
+            let accSaves = saves;
+            let accShares = shares;
+
+            // Arrays for Chart.js
+            const chartLabels = [];
+            const chartExp = [];
+            const chartViews = [];
+            const chartLikes = [];
+            const chartComments = [];
+            const chartSaves = [];
+            const chartShares = [];
+
+            // 1. Logarithmic smoothing for engagement
+            let engagementMultiplier = Math.log10(cesScore + 1) * 1.5; 
+            
+            // 2. Determine base scale
+            let currentScale = exp > 0 ? exp : 500;
+            
+            // 3. Apply CTR Gatekeeper
+            let ctrPenalty = 1.0;
+            if (currentCtr > 0 && currentCtr < 5.0) {
+                ctrPenalty = 0.2; // 80% penalty
+            } else if (currentCtr >= 5.0 && currentCtr < 8.0) {
+                ctrPenalty = 0.6; // 40% penalty
+            }
+            
+            // Base daily momentum
+            let baseMomentum = currentScale * (1 + (cesPerHour / 10)) * engagementMultiplier * pWeekend * ctrPenalty;
+            const maxDailyCap = 300000;
+
+            const likeRatio = views > 0 ? likes / views : 0.05;
+            const commentRatio = views > 0 ? comments / views : 0.01;
+            const saveRatio = views > 0 ? saves / views : 0.03;
+            const shareRatio = views > 0 ? shares / views : 0.005;
+
+            const tableShowDays = [1, 2, 3, 4, 5, 6, 7, 10, 15, 20, 25, 30];
+
+            for (let day = 1; day <= 30; day++) {
+                let dailyExp = 0;
+
+                if (day <= 3) {
+                    // Fast decay for recommendations
+                    dailyExp = baseMomentum * Math.pow(0.5, day - 1);
+                } 
+                else if (day <= 7) {
+                    // Steeper drop after initial burst
+                    let day3Momentum = baseMomentum * Math.pow(0.5, 2);
+                    dailyExp = day3Momentum * Math.pow(0.3, day - 3);
+                }
+                
+                // SEO Floor based on Search parameter
+                let seoFloor = (accSaves * 5 + accShares * 10) * (pSearch / 100);
+                let seoDaily = seoFloor * Math.pow(0.98, day - 1); // Very slow decay
+                
+                dailyExp = Math.max(dailyExp, seoDaily);
+                dailyExp = Math.min(dailyExp, maxDailyCap);
+                
+                if (day === 1 && totalHours < 24 && totalHours > 0) {
+                     dailyExp = dailyExp * ((24 - totalHours) / 24);
+                }
+                
+                dailyExp = Math.floor(dailyExp);
+                const projectedViews = Math.floor(dailyExp * (pCtr / 100));
+                
+                accExp += dailyExp;
+                accViews += projectedViews;
+                accLikes += Math.floor(projectedViews * likeRatio);
+                accComments += Math.floor(projectedViews * commentRatio);
+                accSaves += Math.floor(projectedViews * saveRatio);
+                accShares += Math.floor(projectedViews * shareRatio);
+
+                // Populate Chart Data
+                chartLabels.push(`Day ${day}`);
+                chartExp.push(accExp);
+                chartViews.push(accViews);
+                chartLikes.push(accLikes);
+                chartComments.push(accComments);
+                chartSaves.push(accSaves);
+                chartShares.push(accShares);
+
+                // Populate Table
+                if (tableShowDays.includes(day)) {
+                    const tr = document.createElement('tr');
+                    tr.className = "hover:bg-slate-800/30 transition-colors";
+                    
+                    let dayLabel = day === 1 ? 'Day 1 (含历史)' : `Day ${day}`;
+                    if(day > 10 && day % 5 === 0) dayLabel = `长尾期: Day ${day}`;
+
+                    tr.innerHTML = `
+                        <td class="py-3 px-4 text-slate-300 font-medium">${dayLabel}</td>
+                        <td class="py-3 px-4 font-bold text-indigo-300">${accExp.toLocaleString()}</td>
+                        <td class="py-3 px-4 font-bold text-cyan-300">${accViews.toLocaleString()}</td>
+                        <td class="py-3 px-4 text-slate-400">${accLikes.toLocaleString()}</td>
+                        <td class="py-3 px-4 text-slate-400">${accComments.toLocaleString()}</td>
+                        <td class="py-3 px-4 text-slate-400">${accSaves.toLocaleString()}</td>
+                        <td class="py-3 px-4 text-slate-400">${accShares.toLocaleString()}</td>
+                    `;
+                    tbody.appendChild(tr);
+                }
+            }
+
+            // Update Chart.js Instance
+            updateChart(chartLabels, chartExp, chartViews, chartLikes, chartComments, chartSaves, chartShares);
+        }
+
+        function updateChart(labels, exp, views, likes, comments, saves, shares) {
+            const ctx = document.getElementById('predictionChart').getContext('2d');
+            
+            // Destroy existing chart if it exists to redraw
+            if (predictionChart) {
+                predictionChart.destroy();
+            }
+
+            predictionChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: '曝光 (左轴)',
+                            data: exp,
+                            borderColor: '#818cf8', // indigo-400
+                            backgroundColor: 'rgba(129, 140, 248, 0.1)',
+                            borderWidth: 2,
+                            yAxisID: 'yTraffic',
+                            fill: true,
+                            tension: 0.4
+                        },
+                        {
+                            label: '观看 (左轴)',
+                            data: views,
+                            borderColor: '#22d3ee', // cyan-400
+                            borderWidth: 2,
+                            yAxisID: 'yTraffic',
+                            tension: 0.4
+                        },
+                        {
+                            label: '收藏 (右轴)',
+                            data: saves,
+                            borderColor: '#fbbf24', // amber-400
+                            borderWidth: 2,
+                            yAxisID: 'yEngagement',
+                            borderDash: [5, 5],
+                            tension: 0.4
+                        },
+                        {
+                            label: '点赞 (右轴)',
+                            data: likes,
+                            borderColor: '#fb7185', // rose-400
+                            borderWidth: 2,
+                            yAxisID: 'yEngagement',
+                            tension: 0.4
+                        },
+                        {
+                            label: '评论 (右轴)',
+                            data: comments,
+                            borderColor: '#60a5fa', // blue-400
+                            borderWidth: 2,
+                            yAxisID: 'yEngagement',
+                            tension: 0.4
+                        },
+                        {
+                            label: '分享 (右轴)',
+                            data: shares,
+                            borderColor: '#34d399', // emerald-400
+                            borderWidth: 2,
+                            yAxisID: 'yEngagement',
+                            tension: 0.4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    plugins: {
+                        legend: {
+                            labels: {
+                                color: '#94a3b8', // slate-400
+                                font: {
+                                    family: "'Inter', sans-serif"
+                                }
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                            titleColor: '#f1f5f9',
+                            bodyColor: '#cbd5e1',
+                            borderColor: 'rgba(255,255,255,0.1)',
+                            borderWidth: 1
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.05)'
+                            },
+                            ticks: {
+                                color: '#64748b' // slate-500
+                            }
+                        },
+                        yTraffic: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            title: {
+                                display: true,
+                                text: '流量 (曝光/观看)',
+                                color: '#818cf8'
+                            },
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.05)'
+                            },
+                            ticks: {
+                                color: '#94a3b8'
+                            }
+                        },
+                        yEngagement: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            title: {
+                                display: true,
+                                text: '互动 (赞评藏享)',
+                                color: '#fbbf24'
+                            },
+                            grid: {
+                                drawOnChartArea: false // Prevent overlapping grid lines
+                            },
+                            ticks: {
+                                color: '#cbd5e1'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
