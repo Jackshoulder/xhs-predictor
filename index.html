@@ -7,7 +7,11 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- 引入图表库 -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- 引入强大的纯前端 Excel 解析库 SheetJS -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     
     <style>
         body {
@@ -33,6 +37,11 @@
             border-color: #6366f1;
             outline: none;
             box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+        }
+        /* 针对 datetime-local 选择器颜色适配 */
+        input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+            cursor: pointer;
         }
         .custom-scrollbar::-webkit-scrollbar {
             width: 6px;
@@ -62,7 +71,7 @@
         
         <header class="text-center mb-8">
             <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-cyan-400 mb-2">
-                小红书笔记流量动态推演沙盘-
+                小红书笔记流量动态推演沙盘
             </h1>
             <p class="text-slate-400 text-sm">全生命周期模拟 · CES算法评估 · 长尾流量预测</p>
         </header>
@@ -74,7 +83,7 @@
                     <span class="material-icons text-base">tune</span> 自定义 CES 互动项权重 (默认经验值)
                 </h3>
                 <p class="text-xs text-slate-400 mt-1">
-                    ℹ️ 提示：默认的 1:2:3:5（赞:评:藏:享）仅为经验基准值。系统算法会动态调整，请根据您的类目特性（如：干货类重收藏，猎奇类重评论）自行调整。
+                    ℹ️ 提示：默认的 1:2:3:5（赞:评:藏:享）仅为经验基准值。系统算法会动态调整，请根据您的类目特性自行调整。
                 </p>
             </div>
             <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -99,57 +108,121 @@
 
         <!-- 数据录入与时间 -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div class="glass-card rounded-2xl p-5 md:col-span-2 space-y-4">
-                <h3 class="text-sm font-semibold text-slate-300 uppercase tracking-wider mb-2">当前笔记数据录入</h3>
-                
-                <div class="grid grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="glass-card rounded-2xl p-5 md:col-span-2 flex flex-col">
+                <div class="flex justify-between items-start md:items-center mb-4 flex-col md:flex-row gap-2">
                     <div>
-                        <label class="block text-[10px] text-slate-400 mb-1">当前曝光量</label>
-                        <input type="number" id="i-exp" value="1000" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold">
+                        <h3 class="text-sm font-semibold text-slate-300 uppercase tracking-wider">数据录入中心</h3>
+                        <p class="text-[10px] text-slate-400 mt-0.5">💡 推荐最佳实践：先通过下方按钮导入Excel历史表，再在此处修正今日最新实时数据</p>
+                    </div>
+                    <!-- 新增的实时数据锁定防护开关 -->
+                    <label class="flex items-center gap-1 text-[10px] text-indigo-300/80 cursor-pointer bg-indigo-500/10 px-2 py-1.5 rounded border border-indigo-500/20 hover:bg-indigo-500/30 transition-colors" title="打字会自动开启。勾选后，导入Excel将仅补全历史，不覆盖此处的实时数据">
+                        <input type="checkbox" id="lock-realtime" class="accent-indigo-500">
+                        <span>🔒 锁定实时防覆盖</span>
+                    </label>
+                </div>
+                
+                <!-- 官方 Excel 导入区 -->
+                <div class="bg-emerald-900/20 border border-emerald-500/30 rounded-xl p-4 mb-3">
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="text-xs font-semibold text-emerald-300 flex items-center gap-1">
+                            <span class="material-icons text-sm">table_view</span> 官方数据报表直读 (极致精准)
+                        </label>
+                    </div>
+                    <div class="flex flex-col gap-2">
+                        <label for="excel-upload" class="cursor-pointer bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium px-4 py-3 rounded-lg transition-colors flex items-center justify-center w-full border border-emerald-400/50 shadow-lg relative overflow-hidden">
+                            <div id="excel-upload-btn-text" class="flex items-center gap-2 z-10">
+                                <span class="material-icons text-lg">upload_file</span>
+                                框选并同时导入【基础数据】与【互动数据】两份 Excel 表
+                            </div>
+                            <input type="file" id="excel-upload" multiple accept=".xlsx, .xls, .csv" class="hidden" onchange="handleExcelUpload(event)">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 智能解析区 (备用) -->
+                <div class="bg-indigo-900/20 border border-indigo-500/30 rounded-xl p-3 mb-5">
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="text-[11px] font-semibold text-indigo-300 flex items-center gap-1">
+                            <span class="material-icons text-[14px]">content_paste</span> 纯文本解析 (备用)
+                        </label>
+                    </div>
+                    <div class="flex gap-2">
+                        <textarea id="parse-text" rows="1" class="input-dark w-full rounded-lg px-3 py-1.5 text-xs custom-scrollbar resize-none" placeholder="Ctrl+A 复制页面文本粘贴至此..."></textarea>
+                        <button id="parse-btn" onclick="smartParse()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium px-3 rounded-lg transition-colors min-w-[80px] whitespace-nowrap">
+                            自动填入
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 手动/最终显示输入区 -->
+                <div class="grid grid-cols-2 lg:grid-cols-3 gap-4 mt-auto">
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">实时曝光量</label>
+                        <!-- 增加 oninput 触发 markRealtimeManual -->
+                        <input type="number" id="i-exp" value="1000" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold" oninput="markRealtimeManual()">
                     </div>
                     <div>
-                        <label class="block text-[10px] text-slate-400 mb-1">当前观看数 (点击)</label>
-                        <input type="number" id="i-view" value="120" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-cyan-400">
+                        <label class="block text-[10px] text-slate-400 mb-1">实时观看数 (点击)</label>
+                        <input type="number" id="i-view" value="120" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-cyan-400" oninput="markRealtimeManual()">
                     </div>
                     <div>
                         <label class="block text-[10px] text-slate-400 mb-1 flex items-center justify-between">
-                            当前封面点击率 (%)
+                            封面点击率 (%)
                             <span class="cursor-help text-indigo-400" title="计算公式: (观看数 ÷ 曝光量) × 100%。也可直接在创作者中心后台查看。">ℹ️</span>
                         </label>
-                        <input type="number" id="i-ctr" value="12.0" step="0.1" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-indigo-300">
+                        <input type="number" id="i-ctr" value="12.0" step="0.1" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-indigo-300" oninput="markRealtimeManual()">
                     </div>
                     <div>
-                        <label class="block text-[10px] text-slate-400 mb-1">点赞数</label>
-                        <input type="number" id="i-like" value="5" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-rose-400">
+                        <label class="block text-[10px] text-slate-400 mb-1">实时点赞数</label>
+                        <input type="number" id="i-like" value="5" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-rose-400" oninput="markRealtimeManual()">
                     </div>
                     <div>
-                        <label class="block text-[10px] text-slate-400 mb-1">评论数</label>
-                        <input type="number" id="i-comment" value="2" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-blue-400">
+                        <label class="block text-[10px] text-slate-400 mb-1">实时评论数</label>
+                        <input type="number" id="i-comment" value="2" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-blue-400" oninput="markRealtimeManual()">
                     </div>
                     <div>
-                        <label class="block text-[10px] text-slate-400 mb-1">收藏数</label>
-                        <input type="number" id="i-save" value="3" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-amber-400">
+                        <label class="block text-[10px] text-slate-400 mb-1">实时收藏数</label>
+                        <input type="number" id="i-save" value="3" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-amber-400" oninput="markRealtimeManual()">
                     </div>
                     <div>
-                        <label class="block text-[10px] text-slate-400 mb-1">分享数</label>
-                        <input type="number" id="i-share" value="1" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-emerald-400">
+                        <label class="block text-[10px] text-slate-400 mb-1">实时分享数</label>
+                        <input type="number" id="i-share" value="1" class="input-dark w-full rounded-lg px-3 py-2 text-lg font-semibold text-emerald-400" oninput="markRealtimeManual()">
                     </div>
                 </div>
             </div>
 
-            <div class="glass-card rounded-2xl p-5 border border-amber-500/20 bg-amber-500/5 flex flex-col justify-center">
-                <h3 class="text-sm font-semibold text-amber-400 uppercase tracking-wider mb-4 flex items-center gap-2">
-                    <span class="material-icons text-base">schedule</span> 发布至今时长
-                </h3>
+            <!-- 精确时长及防覆盖锁定区 -->
+            <div class="glass-card rounded-2xl p-5 border border-amber-500/20 bg-amber-500/5 flex flex-col justify-center relative">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-sm font-semibold text-amber-400 uppercase tracking-wider flex items-center gap-2">
+                        <span class="material-icons text-base">schedule</span> 精确发布时长
+                    </h3>
+                    <label class="flex items-center gap-1 text-[10px] text-amber-300/80 cursor-pointer bg-amber-500/10 px-2 py-1 rounded border border-amber-500/20 hover:bg-amber-500/30 transition-colors" title="勾选后，导入Excel将不会覆盖您设置的时长">
+                        <input type="checkbox" id="lock-time" class="accent-amber-500">
+                        <span>🔒 锁定时间锚点</span>
+                    </label>
+                </div>
+                
+                <div class="space-y-3 mb-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] text-slate-400 whitespace-nowrap">发布时间</span>
+                        <input type="datetime-local" id="i-pub-time" class="input-dark w-full rounded px-2 py-1.5 text-xs text-slate-200" onchange="calcPreciseTime()">
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] text-slate-400 whitespace-nowrap">当前观测</span>
+                        <input type="datetime-local" id="i-curr-time" class="input-dark w-full rounded px-2 py-1.5 text-xs text-slate-200" onchange="calcPreciseTime()">
+                    </div>
+                </div>
+
                 <div class="flex items-center gap-3">
                     <div class="flex-1 relative">
-                        <input type="number" id="i-days" value="0" min="0" class="input-dark w-full rounded-lg px-3 py-2 text-2xl font-bold text-center text-white">
-                        <span class="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">d</span>
+                        <input type="number" id="i-days" value="0" min="0" class="input-dark w-full rounded-lg px-3 py-2 text-xl font-bold text-center text-white" oninput="markTimeManual()">
+                        <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">d</span>
                     </div>
                     <span class="text-slate-500 font-bold">:</span>
                     <div class="flex-1 relative">
-                        <input type="number" id="i-hours" value="1.0" min="0" step="0.5" class="input-dark w-full rounded-lg px-3 py-2 text-2xl font-bold text-center text-white">
-                        <span class="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">h</span>
+                        <input type="number" id="i-hours" value="1.0" min="0" step="0.1" class="input-dark w-full rounded-lg px-3 py-2 text-xl font-bold text-center text-white" oninput="markTimeManual()">
+                        <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">h</span>
                     </div>
                 </div>
                 <div class="mt-4 text-center">
@@ -160,20 +233,20 @@
             </div>
         </div>
 
-        <!-- 历史复盘区 (动态隐藏/显示) -->
+        <!-- 历史复盘区 -->
         <div class="glass-card rounded-2xl p-5 border border-slate-600/30" id="history-section" style="display: none;">
-            <details class="group">
+            <details class="group" id="history-details">
                 <summary class="flex justify-between items-center font-medium cursor-pointer list-none text-slate-300 select-none hover:text-white transition-colors">
                     <span class="flex items-center gap-2">
                         <span class="material-icons text-indigo-400">history_edu</span>
-                        补全历史核心指标 (可选)
+                        补全历史核心指标 (可通过上方导入Excel自动填补)
                     </span>
                     <span class="transition group-open:rotate-180">
                         <span class="material-icons text-slate-500">expand_more</span>
                     </span>
                 </summary>
-                <div class="text-xs text-slate-400 mt-3 mb-4 border-l-2 border-indigo-500/50 pl-3">
-                    <strong class="text-indigo-300">💡 为什么需要它？</strong> 如果您从后台查到了过去每天的<b>累计历史数据</b>，可以在此填入。这能帮助在图表中无缝衔接过去与未来，直观复盘整个生命周期。<b>若嫌麻烦不记得了，直接留空折叠即可，系统会安全地从当前节点向后推演。</b>
+                <div class="text-xs text-slate-400 mt-3 mb-4 border-l-2 border-indigo-500/50 pl-3 leading-relaxed">
+                    <strong class="text-indigo-300">💡 为什么需要它？</strong> 自动记录前一天的最终结算数据。帮助图表无缝衔接，展现真正的历史衰减曲线。
                 </div>
                 <div id="history-inputs-container" class="space-y-2 overflow-x-auto custom-scrollbar pb-2 pt-2">
                     <!-- JS动态生成历史天数输入框 -->
@@ -258,15 +331,324 @@
 
     <script>
         let predictionChart = null; 
-        let lastHistoryDays = -1; // 记录上一次渲染历史输入框的天数，防抖用
+        let lastHistoryDays = -1; 
 
-        // 静态绑定的输入监听
-        const staticInputs = document.querySelectorAll('.input-dark:not([id^="h-"]), input[type=range]');
+        // ==========================================
+        // UI 防覆盖触发机制
+        // ==========================================
+        function markRealtimeManual() {
+            document.getElementById('lock-realtime').checked = true;
+        }
+
+        function markTimeManual() {
+            document.getElementById('lock-time').checked = true;
+        }
+
+        // ==========================================
+        // 时间精确换算及锁定逻辑
+        // ==========================================
+        function calcPreciseTime() {
+            const pub = document.getElementById('i-pub-time').value;
+            const curr = document.getElementById('i-curr-time').value;
+            
+            if (pub && curr) {
+                const pDate = new Date(pub);
+                const cDate = new Date(curr);
+                let diffMs = cDate - pDate;
+                
+                if (diffMs < 0) {
+                    alert("当前观测时间不能早于发布时间哦！");
+                    return;
+                }
+                
+                const totalHours = diffMs / (1000 * 60 * 60);
+                const days = Math.floor(totalHours / 24);
+                const hours = (totalHours % 24).toFixed(1);
+                
+                document.getElementById('i-days').value = days;
+                document.getElementById('i-hours').value = hours;
+                
+                markTimeManual(); // 自动开启时间锁定防覆盖
+                updateDashboard();
+            }
+        }
+
+
+        // ==========================================
+        // 核心功能 1：官方 Excel 导入与解析系统
+        // ==========================================
+        async function handleExcelUpload(event) {
+            const files = event.target.files;
+            if (!files || files.length === 0) return;
+
+            const btn = document.getElementById('excel-upload-btn-text');
+            btn.innerHTML = `<span class="material-icons text-lg mb-1 animate-spin">autorenew</span> 解析提取中...`;
+
+            try {
+                let dailyData = {}; 
+
+                // 遍历解析所选的Excel文件
+                for (let file of files) {
+                    const data = await file.arrayBuffer();
+                    const workbook = XLSX.read(data, { type: 'array' });
+
+                    const processSheet = (sheetNameKeywords, dataKey, valKeyKeywords) => {
+                        const sheetName = workbook.SheetNames.find(n => sheetNameKeywords.some(kw => n.includes(kw)));
+                        if (!sheetName) return;
+
+                        const sheet = workbook.Sheets[sheetName];
+                        const json = XLSX.utils.sheet_to_json(sheet);
+                        
+                        json.forEach(row => {
+                            const date = row['日期'] || row['时间'];
+                            if (!date) return;
+                            
+                            if (!dailyData[date]) {
+                                dailyData[date] = { exp: 0, view: 0, like: 0, comment: 0, save: 0, share: 0 };
+                            }
+
+                            let val = 0;
+                            for (let key in row) {
+                                if (valKeyKeywords.some(kw => key.includes(kw))) {
+                                    val = parseFloat(row[key]) || 0;
+                                    break;
+                                }
+                            }
+                            dailyData[date][dataKey] = val;
+                        });
+                    };
+
+                    processSheet(['曝光'], 'exp', ['曝光']);
+                    processSheet(['观看'], 'view', ['观看']);
+                    processSheet(['点赞'], 'like', ['点赞']);
+                    processSheet(['评论'], 'comment', ['评论']);
+                    processSheet(['收藏'], 'save', ['收藏']);
+                    processSheet(['分享'], 'share', ['分享']);
+                }
+
+                const sortedDates = Object.keys(dailyData).sort();
+                
+                if (sortedDates.length === 0) {
+                    throw new Error("未能找到按天分布的数据，请确认上传了包含【XXX数（天）】的表格。");
+                }
+
+                // 计算历史累计
+                let accExp = 0, accView = 0, accLike = 0, accComment = 0, accSave = 0, accShare = 0;
+                let historyCumulative = [];
+
+                sortedDates.forEach(date => {
+                    const dayData = dailyData[date];
+                    accExp += dayData.exp;
+                    accView += dayData.view;
+                    accLike += dayData.like;
+                    accComment += dayData.comment;
+                    accSave += dayData.save;
+                    accShare += dayData.share;
+
+                    historyCumulative.push({
+                        date: date,
+                        exp: accExp,
+                        view: accView,
+                        like: accLike,
+                        comment: accComment,
+                        save: accSave,
+                        share: accShare
+                    });
+                });
+
+                const excelDays = historyCumulative.length; // Excel提供的总天数
+                const finalData = historyCumulative[excelDays - 1]; 
+
+                // 核心防覆盖与自我纠正判定逻辑
+                const isTimeLocked = document.getElementById('lock-time').checked;
+                let isRealtimeLocked = document.getElementById('lock-realtime').checked;
+                let manualCurrentDay = excelDays;
+
+                if (isTimeLocked) {
+                    const manualDays = parseInt(document.getElementById('i-days').value) || 0;
+                    const manualHours = parseFloat(document.getElementById('i-hours').value) || 0;
+                    const manualTotalHours = Math.max(0.1, (manualDays * 24) + manualHours);
+                    manualCurrentDay = Math.floor(manualTotalHours / 24) + 1;
+                }
+
+                // 如果时间已锁定且用户正处于比Excel更新的一天，必定强制锁定顶部实时数据，防止旧的Excel抹平新一天的当前数据
+                if (isTimeLocked && excelDays < manualCurrentDay) {
+                    isRealtimeLocked = true;
+                    document.getElementById('lock-realtime').checked = true;
+                }
+
+                if (isRealtimeLocked) {
+                    // 数学边界自修复：实时数据绝对不能小于Excel里算出的最后累计数据
+                    let currExp = parseInt(document.getElementById('i-exp').value) || 0;
+                    let currView = parseInt(document.getElementById('i-view').value) || 0;
+                    let currLike = parseInt(document.getElementById('i-like').value) || 0;
+                    let currComment = parseInt(document.getElementById('i-comment').value) || 0;
+                    let currSave = parseInt(document.getElementById('i-save').value) || 0;
+                    let currShare = parseInt(document.getElementById('i-share').value) || 0;
+
+                    let adjusted = false;
+                    if (currExp < finalData.exp) { currExp = finalData.exp; adjusted = true; }
+                    if (currView < finalData.view) { currView = finalData.view; adjusted = true; }
+                    if (currLike < finalData.like) { currLike = finalData.like; adjusted = true; }
+                    if (currComment < finalData.comment) { currComment = finalData.comment; adjusted = true; }
+                    if (currSave < finalData.save) { currSave = finalData.save; adjusted = true; }
+                    if (currShare < finalData.share) { currShare = finalData.share; adjusted = true; }
+
+                    if (adjusted) {
+                        alert("⚠️ 实时数据冲突修正\n\n您手动填写的“当前实时数据”【小于】了表格中累计的历史数据。\n\n由于小红书的累计数据是只增不减的，系统已自动将您的输入值修正为表格汇总的最低值（即昨天的最终数据）。\n\n💡 最佳实践：请先导入 Excel 表格，然后再在最上方填入您刚刚观测到的最新数据！");
+                        
+                        document.getElementById('i-exp').value = currExp;
+                        document.getElementById('i-view').value = currView;
+                        document.getElementById('i-like').value = currLike;
+                        document.getElementById('i-comment').value = currComment;
+                        document.getElementById('i-save').value = currSave;
+                        document.getElementById('i-share').value = currShare;
+                        document.getElementById('i-ctr').value = currExp > 0 ? ((currView / currExp) * 100).toFixed(2) : 0;
+                    }
+                } else {
+                    // 没有锁定，就直接用Excel数据覆盖顶部当前录入
+                    document.getElementById('i-exp').value = finalData.exp;
+                    document.getElementById('i-view').value = finalData.view;
+                    document.getElementById('i-ctr').value = finalData.exp > 0 ? ((finalData.view / finalData.exp) * 100).toFixed(2) : 0;
+                    document.getElementById('i-like').value = finalData.like;
+                    document.getElementById('i-comment').value = finalData.comment;
+                    document.getElementById('i-save').value = finalData.save;
+                    document.getElementById('i-share').value = finalData.share;
+                }
+
+                // 如果没锁定时间，用Excel的天数重置时间基准
+                if (!isTimeLocked) {
+                    document.getElementById('i-days').value = excelDays;
+                    document.getElementById('i-hours').value = 0;
+                    document.getElementById('i-pub-time').value = '';
+                    document.getElementById('i-curr-time').value = '';
+                }
+
+                // 预渲染生成DOM节点
+                updateDashboard();
+                document.getElementById('history-details').open = true;
+
+                // 填补历史框数据并做弹窗反馈
+                setTimeout(() => {
+                    for (let i = 1; i <= excelDays; i++) {
+                        const hist = historyCumulative[i - 1];
+                        if (document.getElementById(`h-exp-${i}`)) {
+                            document.getElementById(`h-exp-${i}`).value = hist.exp;
+                            document.getElementById(`h-view-${i}`).value = hist.view;
+                            document.getElementById(`h-like-${i}`).value = hist.like;
+                            document.getElementById(`h-comment-${i}`).value = hist.comment;
+                            document.getElementById(`h-save-${i}`).value = hist.save;
+                            document.getElementById(`h-share-${i}`).value = hist.share;
+                        }
+                    }
+                    
+                    updateDashboard(); 
+                    
+                    // 强提醒：如果导出的Excel没追上用户设置的天数，提醒用户及时更新当下的表单
+                    if (isTimeLocked && excelDays < manualCurrentDay) {
+                        btn.innerHTML = `<span class="material-icons text-lg">info</span> 历史已导入，请手动更新今日数据`;
+                        btn.parentElement.classList.replace('bg-emerald-600', 'bg-amber-500');
+                        
+                        alert(`💡 智能防覆盖提醒\n\n系统检测到您的笔记已发布至第 ${manualCurrentDay} 天，但导出的 Excel 表格仅包含前 ${excelDays} 天的历史。\n（注：小红书曝光量等核心数据每天凌晨00:00才会生成昨天的报表）\n\n✅ 系统已将前 ${excelDays} 天的数据填入了下方的复盘记录中，且没有覆盖您在最上方填的实时数据。\n\n⚠️ 为了保证接下来的推演预测最精准，请您务必在最上方的【数据录入中心】，手动修正填入您当下看到的实时最新数据（如点赞、观看等）。`);
+
+                        setTimeout(() => {
+                            btn.innerHTML = `<span class="material-icons text-lg">upload_file</span> 框选并同时导入【基础数据】与【互动数据】两份 Excel 表`;
+                            btn.parentElement.classList.replace('bg-amber-500', 'bg-emerald-600');
+                        }, 6000);
+                    } else {
+                        // 正常反馈
+                        let successMsg = `成功解析合并 ${excelDays} 天数据！`;
+                        if (isRealtimeLocked || isTimeLocked) {
+                            successMsg += ` (触发保护机制，已保留当前数据)`;
+                        }
+                        btn.innerHTML = `<span class="material-icons text-lg">check_circle</span> ${successMsg}`;
+                        btn.parentElement.classList.replace('bg-emerald-600', 'bg-teal-500');
+                        setTimeout(() => {
+                            btn.innerHTML = `<span class="material-icons text-lg">upload_file</span> 框选并同时导入【基础数据】与【互动数据】两份 Excel 表`;
+                            btn.parentElement.classList.replace('bg-teal-500', 'bg-emerald-600');
+                        }, 4000);
+                    }
+                }, 100);
+
+            } catch (error) {
+                console.error(error);
+                btn.innerHTML = `<span class="material-icons text-lg">error</span> 解析失败: ${error.message}`;
+                btn.parentElement.classList.replace('bg-emerald-600', 'bg-rose-500');
+                setTimeout(() => {
+                    btn.innerHTML = `<span class="material-icons text-lg">upload_file</span> 框选并同时导入【基础数据】与【互动数据】两份 Excel 表`;
+                    btn.parentElement.classList.replace('bg-rose-500', 'bg-emerald-600');
+                }, 4000);
+            }
+        }
+
+
+        // ==========================================
+        // 核心功能 2：智能文本解析引擎 (备用)
+        // ==========================================
+        function smartParse() {
+            const rawText = document.getElementById('parse-text').value;
+            if (!rawText.trim()) {
+                alert('请先在文本框粘贴从小红书后台复制的内容！');
+                return;
+            }
+
+            const cleanText = rawText.replace(/,/g, '');
+            const extract = (keyword) => {
+                const regex = new RegExp(keyword + '[^\\d]*([\\d\\.]+)', 'i');
+                const match = cleanText.match(regex);
+                return match ? parseFloat(match[1]) : null;
+            };
+
+            const exp = extract('曝光');
+            const view = extract('观看');
+            const ctr = extract('封面点击率') || extract('点击率');
+            const like = extract('点赞');
+            const comment = extract('评论');
+            const save = extract('收藏');
+            const share = extract('分享');
+
+            let updatedCount = 0;
+            if (exp !== null) { document.getElementById('i-exp').value = exp; updatedCount++; }
+            if (view !== null) { document.getElementById('i-view').value = view; updatedCount++; }
+            if (ctr !== null) { document.getElementById('i-ctr').value = ctr; updatedCount++; }
+            if (like !== null) { document.getElementById('i-like').value = like; updatedCount++; }
+            if (comment !== null) { document.getElementById('i-comment').value = comment; updatedCount++; }
+            if (save !== null) { document.getElementById('i-save').value = save; updatedCount++; }
+            if (share !== null) { document.getElementById('i-share').value = share; updatedCount++; }
+
+            const btn = document.getElementById('parse-btn');
+            const originalHTML = btn.innerHTML;
+
+            if (updatedCount > 0) {
+                markRealtimeManual(); // 标记为手动输入，防止后续被Excel覆盖
+                updateDashboard();
+                btn.innerHTML = `成功提取`;
+                btn.classList.replace('bg-indigo-600', 'bg-emerald-600');
+                document.getElementById('parse-text').value = '';
+            } else {
+                btn.innerHTML = `解析失败`;
+                btn.classList.replace('bg-indigo-600', 'bg-rose-600');
+            }
+
+            setTimeout(() => {
+                btn.innerHTML = originalHTML;
+                btn.className = "bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium px-3 rounded-lg transition-colors min-w-[80px] whitespace-nowrap";
+            }, 2500);
+        }
+
+        // ==========================================
+        // 事件绑定与生命周期
+        // ==========================================
+        const staticInputs = document.querySelectorAll('.input-dark:not([id^="h-"]), input[type=range], #parse-text, #lock-time, #lock-realtime');
         staticInputs.forEach(input => {
-            input.addEventListener('input', updateDashboard);
+            if (input.id !== 'parse-text' && input.id !== 'lock-time' && input.id !== 'lock-realtime') {
+                input.addEventListener('input', updateDashboard);
+            }
         });
 
-        // 初始化
+        // 绑定手动锁定开关事件
+        document.getElementById('lock-realtime').addEventListener('change', updateDashboard);
+
         updateDashboard();
 
         // ---- 历史记录系统 ----
@@ -275,7 +657,6 @@
             const container = document.getElementById('history-inputs-container');
             const section = document.getElementById('history-section');
             
-            // 如果不足2天，隐藏历史模块
             if (historyDays <= 0) {
                 section.style.display = 'none';
                 lastHistoryDays = historyDays;
@@ -284,12 +665,10 @@
             
             section.style.display = 'block';
             
-            // 只有当经过的天数发生变化时，才重新生成输入框，以保留用户已填数据
             if (historyDays !== lastHistoryDays) {
-                const oldData = getHistoryData(); // 保存重绘前填的内容
+                const oldData = getHistoryData(); 
                 container.innerHTML = ''; 
                 
-                // 表头
                 const header = document.createElement('div');
                 header.className = 'flex gap-2 min-w-max text-[11px] text-slate-400 font-semibold mb-1 px-2';
                 header.innerHTML = `
@@ -303,7 +682,6 @@
                 `;
                 container.appendChild(header);
 
-                // 生成逐天输入框
                 for (let i = 1; i <= historyDays; i++) {
                     const row = document.createElement('div');
                     row.className = 'flex gap-2 min-w-max items-center bg-slate-800/60 p-2 rounded-lg border border-slate-700/50 hover:border-indigo-500/30 transition-colors mb-2';
@@ -315,7 +693,6 @@
                     const prevSave = oldData[i]?.save !== undefined ? oldData[i].save : '';
                     const prevShare = oldData[i]?.share !== undefined ? oldData[i].share : '';
 
-                    // 注意：这里的 input 加上了 oninput 属性，以便在键入历史数据时也能实时更新推演图表
                     row.innerHTML = `
                         <div class="w-16 text-[11px] text-slate-300 font-medium pl-1">Day ${i}</div>
                         <input type="number" id="h-exp-${i}" value="${prevExp}" class="input-dark w-24 rounded px-2 py-1.5 text-xs text-indigo-200" placeholder="选填" oninput="updateDashboard()">
@@ -351,8 +728,9 @@
             return data;
         }
 
-
-        // ---- 核心计算系统 ----
+        // ==========================================
+        // 沙盘数据运算中心
+        // ==========================================
         function updateDashboard() {
             const wLike = parseFloat(document.getElementById('w-like').value) || 0;
             const wComment = parseFloat(document.getElementById('w-comment').value) || 0;
@@ -371,7 +749,6 @@
             const hours = parseFloat(document.getElementById('i-hours').value) || 0;
             const totalHours = Math.max(0.1, (days * 24) + hours); 
 
-            // 基于时间确定锚点天数并更新历史输入面板
             const currentDay = Math.floor(totalHours / 24) + 1;
             updateHistoryInputs(currentDay);
 
@@ -381,7 +758,6 @@
             document.getElementById('val-search').innerText = pSearch.toFixed(0) + ' %';
             document.getElementById('val-ctr').innerText = pCtr.toFixed(1) + ' %';
 
-            // CES Diagnostics
             const cesScore = (likes * wLike) + (comments * wComment) + (saves * wSave) + (shares * wShare);
             const dampedHours = Math.max(4, totalHours);
             const cesPerHour = cesScore / dampedHours;
@@ -416,10 +792,10 @@
             const chartSaves = [];
             const chartShares = [];
 
-            // 1. 注入并渲染【历史】数据（如果用户填了的话）
+            // 1. 注入并渲染【历史】数据
             const historyData = getHistoryData();
             for (let i = 1; i < currentDay; i++) {
-                if (historyData[i] && historyData[i].exp !== '') { // 只要填了曝光就认为记录有效
+                if (historyData[i] && historyData[i].exp !== '') {
                     const hExp = parseInt(historyData[i].exp) || 0;
                     const hView = parseInt(historyData[i].view) || 0;
                     const hLike = parseInt(historyData[i].like) || 0;
@@ -472,11 +848,9 @@
             `;
             tbody.appendChild(trBase);
 
-            // 动态生成要在表格中展示的未来天数节点
             const tableShowDays = [currentDay + 1, currentDay + 2, currentDay + 3, currentDay + 5, currentDay + 7, currentDay + 10, currentDay + 15, currentDay + 30, predictEndDay];
             const uniqueTableDays = [...new Set(tableShowDays)].filter(d => d <= predictEndDay && d > currentDay);
 
-            // 推演基础引擎
             let accExp = exp;
             let accViews = views;
             let accLikes = likes;
@@ -509,7 +883,6 @@
             for (let day = currentDay + 1; day <= predictEndDay; day++) {
                 let dailyExp = 0;
 
-                // 爆款动能逻辑（仅在首周推荐期内生效）
                 if (day <= 3) {
                     dailyExp = baseMomentum * Math.pow(0.5, day - 1);
                 } 
@@ -518,7 +891,6 @@
                     dailyExp = day3Momentum * Math.pow(0.3, day - 3);
                 }
                 
-                // SEO 长尾逻辑
                 let seoFloor = (accSaves * 10 + accShares * 20 + accLikes * 2) * (pSearch / 100);
                 let currentDailyAvg = exp / currentDay; 
                 let searchBaseline = currentDailyAvg * (pSearch / 100); 
@@ -566,6 +938,9 @@
             updateChart(chartLabels, chartExp, chartViews, chartLikes, chartComments, chartSaves, chartShares);
         }
 
+        // ==========================================
+        // 渲染图表
+        // ==========================================
         function updateChart(labels, exp, views, likes, comments, saves, shares) {
             const ctx = document.getElementById('predictionChart').getContext('2d');
             
@@ -578,124 +953,26 @@
                 data: {
                     labels: labels,
                     datasets: [
-                        {
-                            label: '曝光 (左轴)',
-                            data: exp,
-                            borderColor: '#818cf8', 
-                            backgroundColor: 'rgba(129, 140, 248, 0.1)',
-                            borderWidth: 2,
-                            yAxisID: 'yTraffic',
-                            fill: true,
-                            tension: 0.4
-                        },
-                        {
-                            label: '观看 (左轴)',
-                            data: views,
-                            borderColor: '#22d3ee', 
-                            borderWidth: 2,
-                            yAxisID: 'yTraffic',
-                            tension: 0.4
-                        },
-                        {
-                            label: '收藏 (右轴)',
-                            data: saves,
-                            borderColor: '#fbbf24', 
-                            borderWidth: 2,
-                            yAxisID: 'yEngagement',
-                            borderDash: [5, 5],
-                            tension: 0.4
-                        },
-                        {
-                            label: '点赞 (右轴)',
-                            data: likes,
-                            borderColor: '#fb7185', 
-                            borderWidth: 2,
-                            yAxisID: 'yEngagement',
-                            tension: 0.4
-                        },
-                        {
-                            label: '评论 (右轴)',
-                            data: comments,
-                            borderColor: '#60a5fa', 
-                            borderWidth: 2,
-                            yAxisID: 'yEngagement',
-                            tension: 0.4
-                        },
-                        {
-                            label: '分享 (右轴)',
-                            data: shares,
-                            borderColor: '#34d399', 
-                            borderWidth: 2,
-                            yAxisID: 'yEngagement',
-                            tension: 0.4
-                        }
+                        { label: '曝光 (左轴)', data: exp, borderColor: '#818cf8', backgroundColor: 'rgba(129, 140, 248, 0.1)', borderWidth: 2, yAxisID: 'yTraffic', fill: true, tension: 0.4 },
+                        { label: '观看 (左轴)', data: views, borderColor: '#22d3ee', borderWidth: 2, yAxisID: 'yTraffic', tension: 0.4 },
+                        { label: '收藏 (右轴)', data: saves, borderColor: '#fbbf24', borderWidth: 2, yAxisID: 'yEngagement', borderDash: [5, 5], tension: 0.4 },
+                        { label: '点赞 (右轴)', data: likes, borderColor: '#fb7185', borderWidth: 2, yAxisID: 'yEngagement', tension: 0.4 },
+                        { label: '评论 (右轴)', data: comments, borderColor: '#60a5fa', borderWidth: 2, yAxisID: 'yEngagement', tension: 0.4 },
+                        { label: '分享 (右轴)', data: shares, borderColor: '#34d399', borderWidth: 2, yAxisID: 'yEngagement', tension: 0.4 }
                     ]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    interaction: {
-                        mode: 'index',
-                        intersect: false,
-                    },
+                    interaction: { mode: 'index', intersect: false },
                     plugins: {
-                        legend: {
-                            labels: {
-                                color: '#94a3b8', 
-                                font: {
-                                    family: "'Inter', sans-serif"
-                                }
-                            }
-                        },
-                        tooltip: {
-                            backgroundColor: 'rgba(15, 23, 42, 0.9)',
-                            titleColor: '#f1f5f9',
-                            bodyColor: '#cbd5e1',
-                            borderColor: 'rgba(255,255,255,0.1)',
-                            borderWidth: 1
-                        }
+                        legend: { labels: { color: '#94a3b8', font: { family: "'Inter', sans-serif" } } },
+                        tooltip: { backgroundColor: 'rgba(15, 23, 42, 0.9)', titleColor: '#f1f5f9', bodyColor: '#cbd5e1', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1 }
                     },
                     scales: {
-                        x: {
-                            grid: {
-                                color: 'rgba(255, 255, 255, 0.05)'
-                            },
-                            ticks: {
-                                color: '#64748b' 
-                            }
-                        },
-                        yTraffic: {
-                            type: 'linear',
-                            display: true,
-                            position: 'left',
-                            title: {
-                                display: true,
-                                text: '流量 (曝光/观看)',
-                                color: '#818cf8'
-                            },
-                            grid: {
-                                color: 'rgba(255, 255, 255, 0.05)'
-                            },
-                            ticks: {
-                                color: '#94a3b8'
-                            }
-                        },
-                        yEngagement: {
-                            type: 'linear',
-                            display: true,
-                            position: 'right',
-                            title: {
-                                display: true,
-                                text: '互动 (赞评藏享)',
-                                color: '#fbbf24'
-                            },
-                            grid: {
-                                drawOnChartArea: false 
-                            },
-                            ticks: {
-                                color: '#cbd5e1'
-                            }
-                        }
+                        x: { grid: { color: 'rgba(255, 255, 255, 0.05)' }, ticks: { color: '#64748b' } },
+                        yTraffic: { type: 'linear', display: true, position: 'left', title: { display: true, text: '流量 (曝光/观看)', color: '#818cf8' }, grid: { color: 'rgba(255, 255, 255, 0.05)' }, ticks: { color: '#94a3b8' } },
+                        yEngagement: { type: 'linear', display: true, position: 'right', title: { display: true, text: '互动 (赞评藏享)', color: '#fbbf24' }, grid: { drawOnChartArea: false }, ticks: { color: '#cbd5e1' } }
                     }
                 }
             });
